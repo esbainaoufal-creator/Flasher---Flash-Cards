@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz — Flasher</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  
+</head>
+<style>
+    .carte{
+        transition: all 0.6s ease;
+        transform-style: preserve-3d;
+        height: 340px;
+    }
+    .carte.flipp{
+        transform: rotateY(180deg);
+    }
+    #font,#back{
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+    }
+    #back{
+        transform: rotateY(180deg);
+    }
+    .container{ position: relative; perspective: 1000px; }
+    .selector-list a{ display:block; padding:10px; margin-top:8px; border-radius:8px; background:#89e7c2; text-decoration:none; color:#111; border:1px solid #e5e7eb; width: 25%; }
+  </style>
+<body class="bg-gray-100 p-11">
+    
+  
+  </header>
+  <header class="text-center ">
+    <a href="index.html">
+      <h1 class="font-extrabold text-4xl">Flasher</h1>
+    </a>
+    <hr class="mt-3">
+    
+  </header>
+  <button class="bg-gray-500 text-white px-3 rounded-lg mt-15"><a href="flashcards.html">← Create Collections</a></button>
+
+  <div id="selector-area" style="margin-top:18px;"></div>
+
+  <p id="cardCounter" class="mt-8 text-gray-700"></p>
+
+  <div class="container" id="review-area" style="display:none;">
+    <div class="carte flex justify-center items-center" id="card">
+      <div id="font" class="bg-green-100 p-26 rounded-2xl shadow-xl mt-3 grid justify-center items-center gap-5 cursor-pointer absolute w-l">
+        <p class="text-center text-gray-400">QUESTION</p>
+        <h2 id="questionText" class="text-center font-medium text-2xl">Loading...</h2>
+        <p class="text-center text-gray-400">Cliquez pour voir la réponse</p>
+      </div>
+      <div id="back" class="bg-green-500 p-26 rounded-2xl shadow-xl mt-3 grid justify-center items-center gap-5 cursor-pointer absolute w-l">
+        <p class="text-center text-gray-300">REPONSE</p>
+        <h2 id="answerText" class="text-center font-medium text-2xl text-white">Loading...</h2>
+        <p class="text-center text-gray-300">Cliquez pour voir la question</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="gap-3 mt-6 flex justify-evenly items-center" id="controls" style="display:none;">
+    <button id="prevBtn" class="bg-gray-300 p-2.5 rounded-lg cursor-pointer w-36">← Précédente</button>
+    <button id="closeBtn" class="bg-gray-300 p-2.5 rounded-lg cursor-pointer w-36">Fermer</button>
+    <button id="nextBtn" class="bg-green-600 text-white p-2.5 rounded-lg cursor-pointer w-36">Suivante →</button>
+  </div>
+
+  <p id="empty" class="mt-6 text-center text-gray-600" style="display:none;">Aucun quiz/collection trouvé.</p>
+
+<script>
+(function(){
+  const params = new URLSearchParams(location.search);
+  const collectionId = params.get('collection');
+  const quizId = params.get('quiz'); 
+
+  const reviewArea = document.getElementById('review-area');
+  const selectorArea = document.getElementById('selector-area');
+  const emptyEl = document.getElementById('empty');
+  const controls = document.getElementById('controls');
+  const meta = document.getElementById('cardCounter');
+  const card = document.getElementById('card');
+  const qText = document.getElementById('questionText');
+  const aText = document.getElementById('answerText');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const closeBtn = document.getElementById('closeBtn');
+
+  const flipDuration = 600; 
+  let items = []; 
+  let idx = 0;
+
+  
+  function loadLocalCollections(){
+    try{
+      const raw = localStorage.getItem('cards_collections');
+      if(!raw) return [];
+      const parsed = JSON.parse(raw);
+      if(Array.isArray(parsed)) return parsed;
+      if(parsed && Array.isArray(parsed.collections)) return parsed.collections;
+      return [];
+    }catch(e){
+      return [];
+    }
+  }
+
+  
+  card.addEventListener('click', ()=> card.classList.toggle('flipp'));
+
+  function renderCard(){
+    if(!items || items.length === 0){
+      reviewArea.style.display = 'none';
+      controls.style.display = 'none';
+      emptyEl.style.display = '';
+      selectorArea.style.display = 'none';
+      meta.textContent = 'Carte —';
+      return;
+    }
+    emptyEl.style.display = 'none';
+    selectorArea.style.display = 'none';
+    reviewArea.style.display = '';
+    controls.style.display = '';
+
+    const it = items[idx];
+    qText.textContent = it.question || '';
+    aText.textContent = it.answer || '';
+    card.classList.remove('flipp'); 
+    meta.textContent = `Carte ${idx+1} sur ${items.length}`;
+  }
+
+  function goToCard(step){
+  
+    if(card.classList.contains('flipp')){
+      card.classList.remove('flipp');
+      setTimeout(()=>{
+        idx = (idx + step + items.length) % items.length;
+        renderCard();
+      }, flipDuration);
+    } else {
+      idx = (idx + step + items.length) % items.length;
+      renderCard();
+    }
+  }
+
+  prevBtn.addEventListener('click', ()=> { if(items.length) goToCard(-1); });
+  nextBtn.addEventListener('click', ()=> { if(items.length) goToCard(1); });
+  closeBtn.addEventListener('click', ()=> {
+    history.replaceState({}, '', 'quiz.html');
+    initSelector();
+  });
+
+  
+  async function fetchQuizzesFile(){
+    try{
+      const r = await fetch('data/quizzes.json', {cache: "no-store"});
+      if(!r.ok) return [];
+      const j = await r.json();
+      
+      return (Array.isArray(j) ? j.map(q => {
+        if(q.cards) return q;
+        
+        if(q.questions) return { id: q.id || q.title, title: q.title || q.id, cards: q.questions.map(qq => ({ id: qq.id || '', question: qq.question || '', answer: (qq.answer || (qq.acceptedAnswers? qq.acceptedAnswers.join(' / '): '')) })) };
+        return q;
+      }) : []);
+    }
+    catch(e){
+      return [];
+    }
+  }
+
+  async function init(){
+   
+    const [jsonQuizzes, localCols] = await Promise.all([fetchQuizzesFile(), Promise.resolve(loadLocalCollections())]);
+
+   
+    if(collectionId){
+      let col = (jsonQuizzes || []).find(c => String(c.id) === String(collectionId));
+      if(!col) col = (localCols || []).find(c => String(c.id) === String(collectionId));
+      if(!col){
+        emptyEl.style.display = '';
+        emptyEl.textContent = 'Collection introuvable (ni dans data/quizzes.json ni dans localStorage).';
+        selectorArea.style.display = 'none';
+        return;
+      }
+      items = (col.cards || []).map(it => ({ question: it.question || '', answer: it.answer || '' }));
+      idx = 0;
+      renderCard();
+      return;
+    }
+
+    
+    if(quizId){
+      let col = (jsonQuizzes || []).find(c => String(c.id) === String(quizId));
+      if(!col) col = (localCols || []).find(c => String(c.id) === String(quizId));
+      if(!col){
+        emptyEl.style.display = '';
+        emptyEl.textContent = 'Quiz introuvable.';
+        selectorArea.style.display = 'none';
+        return;
+      }
+      items = (col.cards || []).map(it => ({ question: it.question || '', answer: it.answer || '' }));
+      idx = 0;
+      renderCard();
+      return;
+    }
+
+    
+    initSelector(jsonQuizzes, localCols);
+  }
+
+  function initSelector(jsonQuizzes = [], localCols = []){
+    selectorArea.style.display = '';
+    reviewArea.style.display = 'none';
+    controls.style.display = 'none';
+    emptyEl.style.display = 'none';
+    
+
+    if(localCols && localCols.length){
+      const h = document.createElement('div'); h.style.marginTop='12px'; h.innerHTML = '<strong>YOUR Collections</strong>'; selectorArea.appendChild(h);
+      const list = document.createElement('div'); list.className='selector-list';
+      localCols.forEach(col=>{
+        const a = document.createElement('a');
+        a.href = 'quiz.html?collection=' + encodeURIComponent(col.id);
+        a.textContent = `${col.title} (${(col.cards||[]).length} cartes)`;
+        list.appendChild(a);
+      });
+      selectorArea.appendChild(list);
+    }
+
+    if(jsonQuizzes && jsonQuizzes.length){
+      const h2 = document.createElement('div'); h2.style.marginTop='16px'; h2.innerHTML = '<strong>OUR Collections</strong>'; selectorArea.appendChild(h2);
+      const list2 = document.createElement('div'); list2.className='selector-list';
+      jsonQuizzes.forEach(q=>{
+        const a = document.createElement('a');
+        a.href = 'quiz.html?collection=' + encodeURIComponent(q.id);
+        a.textContent = `${q.title || q.id} (${(q.cards||[]).length} cartes)`;
+        list2.appendChild(a);
+      });
+      selectorArea.appendChild(list2);
+    }
+
+    if((!localCols || localCols.length===0) && (!jsonQuizzes || jsonQuizzes.length===0)){
+      emptyEl.style.display = '';
+      emptyEl.textContent = 'Aucune collection locale et aucun quiz JSON trouvé.';
+    }
+  }
+
+  
+  init();
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+[
+  {
+    "id": "html-basics",
+    "title": "HTML Basics Quiz",
+    "cards": [
+      { "id": "c1", "question": "Quelle balise pour un paragraphe ?", "answer": "<p>" },
+      { "id": "c2", "question": "Balise pour image ?", "answer": "<img>" },
+      { "id": "c3", "question": "Balise pour titre de niveau 1 ?", "answer": "<h1>" }
+    ]
+  },
+  {
+    "id": "css-basics",
+    "title": "CSS Basics Quiz",
+    "cards": [
+      { "id": "c1", "question": "Propriété pour couleur du texte ?", "answer": "color" },
+      { "id": "c2", "question": "Propriété pour marge ?", "answer": "margin" }
+    ]
+  },
+  {
+    "id": "js-basics",
+    "title": "JavaScript Basics Quiz",
+    "cards": [
+      { "id": "c1", "question": "Que signifie JS ?", "answer": "JavaScript" },
+      { "id": "c2", "question": "Comment déclarer une variable ?", "answer": "let" }
+    ]
+  }
+]

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fr">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Flasher — Collections</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+
+<body class=" min-h-screen bg-gray-200">
+
+  <header class="text-center mt-3">
+    <a href="index.html">
+      <h1 class="font-extrabold text-4xl">Flasher</h1>
+    </a>
+    <hr class="mt-3">
+  </header>
+
+  <main class="max-w-4xl mx-auto mt-15 px-4">
+    <h2 class="font-bold text-3xl text-center mb-10">Create Cards</h2>
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+
+      <div class="p-4 bg-[#BFB1B1] rounded shadow">
+        <h2 class="text-xl font-bold mb-3">Créer une collection</h2>
+        <form id="collectionForm" class="flex gap-2">
+          <input id="collectionTitle" type="text" placeholder="Name"
+            class="flex-1 border bg-gray-100 p-2 items-center rounded text-center" required>
+          <button type="submit" class="bg-[#C87070] text-white px-4 rounded hover:bg-green-600">Créer</button>
+        </form>
+      </div>
+
+
+      <div class="p-4 bg-[#BFB1B1] rounded shadow">
+        <h2 class="text-xl font-bold mb-3">Ajouter une carte</h2>
+        <form id="cardForm" class="flex flex-col gap-2">
+          <select id="collectionSelect" class="border bg-gray-100 p-2 rounded"></select>
+          <input id="cardQuestion" type="text" placeholder="Question" class="border bg-gray-100 p-2 rounded" required>
+          <input id="cardAnswer" type="text" placeholder="Réponse" class="border bg-gray-100 p-2 rounded" required>
+          <button type="submit" class="bg-[#C87070]  px-4 py-2 rounded hover:bg-blue-600 text-white">➕</button>
+        </form>
+      </div>
+    </section>
+
+
+    <section class="mt-10  mb-15">
+      <h3 class="text-lg font-semibold mb-3">Collections</h3>
+      <div id="collectionsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-4 "></div>
+    </section>
+  </main>
+
+  <footer class="mt-5 text-center">
+    <hr>
+    <h3 class="font-extrabold text-4xl">Flasher</h3>
+  </footer>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+
+      function loadStore() {
+        try {
+          const raw = localStorage.getItem('cards_collections');
+          if (!raw) return { collections: [] };
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return { collections: parsed };
+          if (parsed && Array.isArray(parsed.collections)) return { collections: parsed.collections };
+          return { collections: [] };
+        } catch (e) {
+          return { collections: [] };
+        }
+      }
+
+      function saveStore(obj) {
+        localStorage.setItem('cards_collections', JSON.stringify({ collections: obj.collections }));
+      }
+
+
+      let store = loadStore();22
+
+      let collections = store.collections;
+
+      function id(n) { return document.getElementById(n); }
+
+      const select = id('collectionSelect');
+      const container = id('collectionsContainer');
+
+      function refreshSelect() {
+        select.innerHTML = '';
+        if (!collections.length) {
+          const opt = document.createElement('option');
+          opt.textContent = '— Aucune collection —';
+          opt.disabled = true;
+          select.appendChild(opt);
+          select.disabled = true;
+          return;
+        }
+        collections.forEach(c => {
+          const o = document.createElement('option');
+          o.value = c.id; o.textContent = c.title; select.appendChild(o);
+        });
+        select.disabled = false;
+      }
+
+      function render() {
+        container.innerHTML = '';
+        if (!collections.length) return;
+        collections.forEach(c => {
+          const card = document.createElement('div');
+          card.className = 'p-4 bg-[#BFB1B1]  rounded shadow flex flex-col ';
+          const head = document.createElement('div');
+          head.className = 'flex items-center justify-between mb-3 ';
+          head.innerHTML = `<div class="font-semibold text-lg ">${escapeHtml(c.title)}</div><div class=" text-sm text-gray-500">${(c.cards || []).length} cartes</div>`;
+
+          // open button (uses quiz.html?collection=ID)
+          const open = document.createElement('a');
+          open.className = 'inline-block bg-blue-500 text-white px-3 py-2 rounded hover:bg-[#6E8360]';
+          open.href = `quiz.html?collection=${encodeURIComponent(c.id)}`;
+          open.textContent = 'Open';
+
+          // delete button
+          const del = document.createElement('button');
+          del.className = 'px-3 py-2 rounded bg-red-500 text-white hover:bg-red-600';
+          del.textContent = 'Supprimer';
+          del.addEventListener('click', () => {
+            if (!confirm(`Supprimer "${c.title}" ?`)) return;
+            collections = collections.filter(x => x.id !== c.id);
+            saveStore({ collections });
+            refreshSelect(); render();
+          });
+
+          const btns = document.createElement('div');
+          btns.className = 'flex gap-2';
+          btns.append(open, del);
+
+          card.append(head, btns);
+          container.appendChild(card);
+        });
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+      }
+
+      // create collection
+      id('collectionForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const title = id('collectionTitle').value.trim();
+        if (!title) return;
+        if (collections.some(c => c.title.toLowerCase() === title.toLowerCase())) return alert('Cette collection existe déjà !');
+        let idStr = title.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-]/g, '');
+        if (!idStr) idStr = 'col-' + Math.random().toString(36).slice(2, 6);
+        // avoid id clash
+        if (collections.some(c => c.id === idStr)) idStr = idStr + '-' + Math.random().toString(36).slice(2, 4);
+        const newCol = { id: idStr, title, cards: [] };
+        collections.push(newCol);
+        saveStore({ collections });
+        id('collectionTitle').value = '';
+        refreshSelect(); render();
+      });
+
+      // add card
+      id('cardForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const cid = select.value;
+        const q = id('cardQuestion').value.trim();
+        const a = id('cardAnswer').value.trim();
+        if (!cid || !q || !a) return alert('Choisir une collection et remplir question/réponse');
+        const c = collections.find(x => x.id === cid);
+        if (!c) return alert('Collection introuvable');
+        // generate unique card id
+        const cardId = 'c' + (Math.floor(Math.random() * 900000) + 100000);
+        if (!Array.isArray(c.cards)) c.cards = [];
+        c.cards.push({ id: cardId, question: q, answer: a });
+        saveStore({ collections });
+        id('cardQuestion').value = '';
+        id('cardAnswer').value = '';
+        render();
+      });
+
+      // initial render
+      refreshSelect(); render();
+    });
+  </script>
+</body>
+
+</html>
